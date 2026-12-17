@@ -464,3 +464,12 @@ GET /api/teams/{team_id}/similar?season_id=...&competition_id=...
 Similarity is computed from standardized feature vectors with a minimum shared
 metric count. Player similarity is position-aware when position information is
 available.
+
+### Highlight playback
+
+For a game with an attached video, the existing game response includes two independent timelines.
+
+- `video_reference.clock_segments` contains bounded, normal-speed intervals in the edit. Each maps `video_start_seconds` (inclusive) through `video_end_seconds` (exclusive) to a regulation `half` and absolute `match_start_seconds`. Optional tracks use a player ID and normalized screen points. Older warehouses can omit this field.
+- `video_player_stats` contains cumulative snapshots by `player_id`, ordered by `(half, match_seconds)`. Look up the last row at or before the mapped clock, including previous halves. Recompute this lookup on a seek. Keep the display empty outside mapped intervals. A first-half 45+2 action counts at (1, 2820), before a second-half restart at (2, 2700).
+
+Counts cover identified, normalized shot and goal actions, linked assists, saves and blocks. They can be lower than official totals when coverage is incomplete. Minute-only events enter at the end of their reported minute. A missing xG or unknown shot outcome makes the corresponding cumulative value null. Video-only events, captions, period status clocks and final box scores never supply these totals. No per-frame requests or additional database jobs are required.

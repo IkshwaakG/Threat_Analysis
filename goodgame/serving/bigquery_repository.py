@@ -896,8 +896,10 @@ class BigQueryServingRepository:
                 url,
                 title,
                 role,
-                event_sync
-              FROM {self._table("fixture_videos")}
+                event_sync,
+                -- Keep fixtures readable before the optional column is deployed.
+                JSON_QUERY(TO_JSON(v), '$.clock_segments') AS clock_segments
+              FROM {self._table("fixture_videos")} v
               WHERE fixture_id = @fixture_id
               ORDER BY updated_at DESC
               LIMIT 1
@@ -1531,6 +1533,7 @@ class BigQueryServingRepository:
                 v.url,
                 v.title,
                 v.role,
+                v.clock_segments,
                 EXISTS(SELECT 1 FROM fixture_video_events) AS event_sync
               )) AS payload
             FROM fixture_video v
@@ -1662,6 +1665,7 @@ class BigQueryServingRepository:
                 )
                 normalized = str(data.get("type") or "event").casefold()
                 if "goal" in normalized:
+                    data["original_type"] = data.get("type")
                     data["type"] = "goal"
                 elif "substitution" in normalized:
                     data["type"] = "substitution"
