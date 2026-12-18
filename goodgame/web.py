@@ -20,6 +20,8 @@ from google.api_core.exceptions import GoogleAPIError
 from google.auth.exceptions import GoogleAuthError
 
 from goodgame.serving.repository_factory import create_serving_repository
+from goodgame.video_stats import player_snapshots
+from goodgame.tracked_replay import bind_replays
 
 
 logger = logging.getLogger("goodgame.web")
@@ -101,7 +103,9 @@ async def security_middleware(request: Request, call_next):
         response.headers.setdefault(
             "Content-Security-Policy",
             "default-src 'self'; "
-            "script-src 'self'; "
+            "script-src 'self' https://www.youtube.com/iframe_api https://www.youtube.com/s/; "
+            "frame-src https://www.youtube-nocookie.com; "
+            "media-src 'self' blob:; "
             "style-src 'self' 'unsafe-inline'; "
             "img-src 'self' data: https:; "
             "font-src 'self' data:; "
@@ -4157,9 +4161,17 @@ def game_view(fixture_id: int) -> dict[str, Any]:
         game = _repository().get_game_view(fixture_id)
         from goodgame.commentary_replays import commentary_simulations
 
+        normalized = _selectable_events(game)
         game["selectable_events"] = commentary_simulations(
-            game, _selectable_events(game), _selectable_events,
+            game, normalized, _selectable_events,
         )
+        # The pitch and highlights use the same match clock, even without a video.
+        supplemental = [
+            row for row in game["selectable_events"]
+            if row.get("source_commentary_id") is not None
+        ]
+        game["video_player_stats"] = player_snapshots(normalized + supplemental)
+        bind_replays(game)
         game["spatial_flow"] = _spatial_flow(game)
         return game
     except (LookupError, ValueError, GoogleAPIError, GoogleAuthError) as error:

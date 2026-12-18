@@ -582,7 +582,8 @@ class BigQueryServingRepository:
             f"""
             SELECT DISTINCT
               l.league_id AS id,
-              l.name
+              l.name,
+              JSON_VALUE(TO_JSON_STRING(l), '$.country_name') AS country
             FROM {self._table("leagues")} l
             WHERE EXISTS (
               SELECT 1
@@ -593,7 +594,9 @@ class BigQueryServingRepository:
             """,
             [],
         )
-        return [{"id": int(row["id"]), "name": str(row["name"])} for row in rows]
+        return [{"id": int(row["id"]), "name": str(row["name"]),
+                 **({"country": row.get("country")} if row.get("country") else {})}
+                for row in rows]
 
     def list_seasons(self, competition_id: int) -> list[dict[str, Any]]:
         rows = self._query(
@@ -707,6 +710,7 @@ class BigQueryServingRepository:
             WITH scoped_players AS (
               SELECT
                 fl.player_id,
+                ARRAY_AGG(DISTINCT fl.team_id IGNORE NULLS ORDER BY fl.team_id) AS club_ids,
                 ANY_VALUE(fl.player_name HAVING MAX fl.updated_at) AS lineup_name,
                 f.league_id,
                 f.season_id
@@ -718,6 +722,7 @@ class BigQueryServingRepository:
             )
             SELECT
               sp.player_id AS id,
+              sp.club_ids,
               COALESCE(
                 p.display_name,
                 p.name,
@@ -896,8 +901,10 @@ class BigQueryServingRepository:
                 url,
                 title,
                 role,
-                event_sync
-              FROM {self._table("fixture_videos")}
+                event_sync,
+                -- Keep fixtures readable before the optional column is deployed.
+                JSON_QUERY(TO_JSON(v), '$.clock_segments') AS clock_segments
+              FROM {self._table("fixture_videos")} v
               WHERE fixture_id = @fixture_id
               ORDER BY updated_at DESC
               LIMIT 1
@@ -1113,6 +1120,7 @@ class BigQueryServingRepository:
                   l.player_name
                 ) AS player_name,
                 p.image_path AS player_image,
+                p.height AS height,
                 participant.location AS team_location,
                 participant.name AS team_name
               FROM {self._table("fixture_lineups")} l
@@ -1276,10 +1284,14 @@ class BigQueryServingRepository:
                 f.leg,
                 f.length,
                 f.result_info,
-                l.name AS competition_name
+                l.name AS competition_name,
+                JSON_VALUE(TO_JSON_STRING(l), '$.country_name') AS country,
+                season.name AS season_name
               )) AS payload
             FROM fixture f
             LEFT JOIN {self._table("leagues")} l USING (league_id)
+            LEFT JOIN {self._table("seasons")} season
+              ON season.season_id = f.season_id AND season.league_id = f.league_id
 
             UNION ALL
 
@@ -1306,6 +1318,7 @@ class BigQueryServingRepository:
                 l.player_id,
                 l.player_name AS name,
                 l.player_image AS image,
+                l.height,
                 l.team_id,
                 l.team_name,
                 l.team_location,
@@ -1531,6 +1544,7 @@ class BigQueryServingRepository:
                 v.url,
                 v.title,
                 v.role,
+                v.clock_segments,
                 EXISTS(SELECT 1 FROM fixture_video_events) AS event_sync
               )) AS payload
             FROM fixture_video v
@@ -1662,6 +1676,7 @@ class BigQueryServingRepository:
                 )
                 normalized = str(data.get("type") or "event").casefold()
                 if "goal" in normalized:
+                    data["original_type"] = data.get("type")
                     data["type"] = "goal"
                 elif "substitution" in normalized:
                     data["type"] = "substitution"
