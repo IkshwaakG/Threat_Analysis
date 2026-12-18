@@ -21,6 +21,7 @@ from google.auth.exceptions import GoogleAuthError
 
 from goodgame.serving.repository_factory import create_serving_repository
 from goodgame.video_stats import player_snapshots
+from goodgame.tracked_replay import bind_replays
 
 
 logger = logging.getLogger("goodgame.web")
@@ -4164,14 +4165,13 @@ def game_view(fixture_id: int) -> dict[str, Any]:
         game["selectable_events"] = commentary_simulations(
             game, normalized, _selectable_events,
         )
-        if game.get("video_reference"):
-            # Keep the simulation's commentary-only filter independent of video
-            # statistics. A fixture can have structured events without commentary.
-            supplemental = [
-                row for row in game["selectable_events"]
-                if row.get("source_commentary_id") is not None
-            ]
-            game["video_player_stats"] = player_snapshots(normalized + supplemental)
+        # The pitch and highlights use the same match clock, even without a video.
+        supplemental = [
+            row for row in game["selectable_events"]
+            if row.get("source_commentary_id") is not None
+        ]
+        game["video_player_stats"] = player_snapshots(normalized + supplemental)
+        bind_replays(game)
         game["spatial_flow"] = _spatial_flow(game)
         return game
     except (LookupError, ValueError, GoogleAPIError, GoogleAuthError) as error:

@@ -473,3 +473,11 @@ For a game with an attached video, the existing game response includes two indep
 - `video_player_stats` contains cumulative snapshots by `player_id`, ordered by `(half, match_seconds)`. Look up the last row at or before the mapped clock, including previous halves. Recompute this lookup on a seek. Keep the display empty outside mapped intervals. A first-half 45+2 action counts at (1, 2820), before a second-half restart at (2, 2700).
 
 Counts cover identified, normalized shot and goal actions, linked assists, saves and blocks. They can be lower than official totals when coverage is incomplete. Minute-only events enter at the end of their reported minute. A missing xG or unknown shot outcome makes the corresponding cumulative value null. Video-only events, captions, period status clocks and final box scores never supply these totals. No per-frame requests or additional database jobs are required.
+
+### Tracked pitch intervals
+
+The existing game response binds optional `video_reference.clock_segments[].replay` data to the fixture lineup. A replay contains a title, two teams, score at entry, starting match seconds, ordered players, frames, local events and an attack range. Numeric fixture IDs are returned as strings inside a replay. The field uses the same metre coordinates as Match Studio. Each frame belongs to its own continuous interval. A new interval may use a different active roster.
+
+An unknown participant, malformed frame or timing mismatch removes the unusable replay while leaving the segment clock and screen tracks available. No extra database query is needed. Minute-based player snapshots are available even for fixtures without video, so the ordinary event view can show actions through the selected minute. Final player totals are kept separate.
+
+Competition listings include an optional league country. Player listings include all club IDs from lineups in the selected season so a transfer can match both clubs. The existing game response carries league, country and season labels into Studio exports. Deploy the ETL league schema and merge for country filtering. Older schemas still serve competitions without country labels.

@@ -2,7 +2,8 @@
   "competitions": [
     {
       "id": 999001,
-      "name": "GoodGame Demo League"
+      "name": "GoodGame Demo League",
+      "country": "England"
     }
   ],
   "seasons": [
@@ -46,6 +47,7 @@
     {
       "id": 999401,
       "name": "Alex Demo",
+      "club_ids": [999301],
       "position_id": 26,
       "image_path": null,
       "competition_id": 999001,
@@ -54,6 +56,7 @@
     {
       "id": 999402,
       "name": "Jamie Sample",
+      "club_ids": [999302],
       "position_id": 27,
       "image_path": null,
       "competition_id": 999001,
